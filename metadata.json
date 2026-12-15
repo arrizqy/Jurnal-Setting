@@ -1,0 +1,6 @@
+{
+  "name": "ScholarForm — Academic Journal Formatter",
+  "description": "Automatic scientific journal formatter for JGI UNDIP, APA 7th, and IEEE with PDF/DOCX import, real-time paper preview, citation detection, DOCX export, and live team collaboration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

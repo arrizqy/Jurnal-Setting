@@ -1,0 +1,177 @@
+import React, { useRef, useState } from 'react';
+import { FileText, FileUp, Loader2, Sparkles, X } from 'lucide-react';
+import type { ManuscriptDocument } from '../types/manuscript';
+
+interface UploadModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onDocumentLoaded: (doc: ManuscriptDocument) => void;
+}
+
+export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDocumentLoaded }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [useSmartAi, setUseSmartAi] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const processFile = async (file: File) => {
+    setErrorMsg(null);
+    setIsLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('useSmartAi', String(useSmartAi));
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal membaca file.');
+      }
+      onDocumentLoaded(data.document);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Terjadi kesalahan saat mengunggah.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleParseReferencePdf = async () => {
+    setErrorMsg(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/parse-sample-pdf', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal mengurai PDF acuan.');
+      onDocumentLoaded(data.document);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memproses PDF acuan.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="upload-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+    >
+      <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+          <h2 id="upload-modal-title" className="text-base font-semibold text-slate-900">
+            Unggah Naskah Ilmiah (PDF atau Word)
+          </h2>
+          <button
+            type="button"
+            aria-label="Tutup dialog unggah"
+            onClick={onClose}
+            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              const f = e.dataTransfer.files?.[0];
+              if (f) processFile(f);
+            }}
+            className={`rounded-lg border-2 border-dashed p-7 text-center transition-colors ${
+              isDragging ? 'border-indigo-600 bg-indigo-50/40' : 'border-slate-300 bg-slate-50/70'
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) processFile(f);
+              }}
+            />
+
+            {isLoading ? (
+              <div className="flex flex-col items-center gap-2 py-2">
+                <Loader2 className="w-7 h-7 text-indigo-600 animate-spin" />
+                <p className="text-sm font-medium text-slate-800">Mengekstrak struktur, tabel & sitasi...</p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2.5">
+                <FileUp className="w-8 h-8 text-indigo-600" />
+                <div>
+                  <p className="text-sm font-medium text-slate-900">
+                    Seret & lepas file <span className="font-semibold">.pdf</span> atau{' '}
+                    <span className="font-semibold">.docx</span> di sini
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Sistem akan mendeteksi judul, abstrak, bab, tabel, dan daftar pustaka secara otomatis.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="mt-1 px-4 py-2 rounded-lg bg-indigo-700 text-white text-xs font-medium hover:bg-indigo-800 transition-colors"
+                >
+                  Pilih File dari Komputer
+                </button>
+              </div>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-white cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useSmartAi}
+              onChange={(e) => setUseSmartAi(e.target.checked)}
+              className="mt-0.5"
+            />
+            <div className="text-xs">
+              <span className="font-semibold text-slate-800 inline-flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Gunakan Ekstraksi Cerdas (Opsional)
+              </span>
+              <p className="text-slate-500 mt-0.5">
+                Merapikan metadata penulis dan abstrak otomatis bila format PDF sumber tidak beraturan.
+              </p>
+            </div>
+          </label>
+
+          {errorMsg && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">Atau uji ekstraksi PDF langsung:</span>
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={handleParseReferencePdf}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5 text-indigo-700" /> Ekstrak Ulang PDF Acuan JGI
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
