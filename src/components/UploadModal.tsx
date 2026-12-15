@@ -8,6 +8,20 @@ interface UploadModalProps {
   onDocumentLoaded: (doc: ManuscriptDocument) => void;
 }
 
+async function parseJsonSafely(res: Response): Promise<Record<string, any>> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as Record<string, any>;
+  } catch {
+    throw new Error(
+      res.ok
+        ? 'Respons server tidak valid.'
+        : `Server mengembalikan status ${res.status}. Pastikan ukuran dan format file sesuai.`
+    );
+  }
+}
+
 export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDocumentLoaded }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -19,6 +33,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
 
   const processFile = async (file: File) => {
     setErrorMsg(null);
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.docx')) {
+      setErrorMsg('Format file tidak didukung. Pilih file .pdf atau .docx.');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setErrorMsg('Ukuran file melebihi batas maksimal 20 MB.');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const formData = new FormData();
@@ -29,7 +53,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
         method: 'POST',
         body: formData,
       });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (!res.ok) {
         throw new Error(data.error || 'Gagal membaca file.');
       }
@@ -47,7 +71,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
     setIsLoading(true);
     try {
       const res = await fetch('/api/parse-sample-pdf', { method: 'POST' });
-      const data = await res.json();
+      const data = await parseJsonSafely(res);
       if (!res.ok) throw new Error(data.error || 'Gagal mengurai PDF acuan.');
       onDocumentLoaded(data.document);
       onClose();

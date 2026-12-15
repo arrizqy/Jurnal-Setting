@@ -222,7 +222,8 @@ export function parseRawReferenceLine(line: string, fallbackIndex: number): Refe
 
   // Vancouver / JGI style: "Author AB, Author CD, et al. Title here. Journal Abbrev. 2021;10(2):12-20."
   const vanParts = body
-    .split(/(?<=[.?])\s+/)
+    .replace(/([.?])\s+/g, '$1\n')
+    .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
   const authorsRaw = (vanParts[0] || '').replace(/\.$/, '');
@@ -520,9 +521,9 @@ export function parseParagraphSegments(
   references: ReferenceEntry[],
   targetStyle: FormattingStyle
 ): RenderedSegment[] {
-  // Combined pattern in priority order
+  // Combined pattern in priority order (lookbehind-free for universal WebKit/Safari compatibility)
   const pattern =
-    /(\{\{cite:([\d,\s-]+)\}\}|\^([\d,\s-]+)\^|\[(\d+(?:\s*[-–,]\s*\d+)*)\]|(?<=(?<!\d)[.!?%\)]|[\]])(\d{1,2}(?:,\d{1,2})*)(?=\s|$|[A-Z])|\(([A-Z][A-Za-z-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-z-]+|\s+et\s+al\.)?,\s*\d{4}[a-z]?(?:;\s*[A-Z][A-Za-z-]+(?:\s+et\s+al\.)?,\s*\d{4}[a-z]?)*)\))/g;
+    /(\{\{cite:([\d,\s-]+)\}\}|\^([\d,\s-]+)\^|\[(\d+(?:\s*[-–,]\s*\d+)*)\]|(^|[^\d])([.!?%\)\]])(\d{1,2}(?:,\d{1,2})*)(?=\s|$|[A-Z])|\(([A-Z][A-Za-z-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-z-]+|\s+et\s+al\.)?,\s*\d{4}[a-z]?(?:;\s*[A-Z][A-Za-z-]+(?:\s+et\s+al\.)?,\s*\d{4}[a-z]?)*)\))/g;
 
   const segments: RenderedSegment[] = [];
   let lastIndex = 0;
@@ -536,25 +537,29 @@ export function parseParagraphSegments(
       });
     }
 
+    const trailingPrefix = match[5] !== undefined || match[6] !== undefined ? `${match[5] || ''}${match[6] || ''}` : '';
     let indices: number[] = [];
-    if (match[2] || match[3] || match[4] || match[5]) {
-      const numStr = match[2] || match[3] || match[4] || match[5];
+    if (match[2] || match[3] || match[4] || match[7]) {
+      const numStr = match[2] || match[3] || match[4] || match[7];
       indices = expandCitationRange(numStr);
-    } else if (match[6]) {
+    } else if (match[8]) {
       // Author-Year lookup
-      indices = matchAuthorYearToRefs(match[6], references);
+      indices = matchAuthorYearToRefs(match[8], references);
     }
 
-    // Avoid false positive on plain numbers like "p < 0.05" or "14.8%" (already guarded by lookbehind [.!?%)] + space/end)
+    // Avoid false positive on plain numbers
     const isLikelyFalsePositive = indices.some((n) => n <= 0 || n > Math.max(references.length + 5, 100));
 
-    if (indices.length === 0 && !match[6]) {
+    if (indices.length === 0 && !match[8]) {
       segments.push({ type: 'text', content: match[0] });
-    } else if (isLikelyFalsePositive && match[5]) {
+    } else if (isLikelyFalsePositive && match[7]) {
       segments.push({ type: 'text', content: match[0] });
     } else {
+      if (trailingPrefix) {
+        segments.push({ type: 'text', content: trailingPrefix });
+      }
       const unresolved = indices.length === 0 || indices.some((idx) => !references.some((r) => r.index === idx));
-      let formatted = match[0];
+      let formatted = match[7] || match[0];
 
       if (indices.length > 0) {
         if (targetStyle === 'ieee') {

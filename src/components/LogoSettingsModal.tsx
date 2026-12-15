@@ -18,9 +18,15 @@ async function fileToRasterDataUrl(file: File): Promise<string> {
 
   if (needsPngConversion) {
     const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
-    const url = isSvg
-      ? URL.createObjectURL(new Blob([await file.text()], { type: 'image/svg+xml;charset=utf-8' }))
-      : URL.createObjectURL(file);
+    let svgBlob: Blob | null = null;
+    if (isSvg) {
+      let svgText = await file.text();
+      if (!/xmlns=/.test(svgText)) {
+        svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    }
+    const url = svgBlob ? URL.createObjectURL(svgBlob) : URL.createObjectURL(file);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
@@ -79,7 +85,8 @@ export const LogoSettingsModal: React.FC<LogoSettingsModalProps> = ({
 
   const handleFileChange = async (file: File) => {
     setErrorMsg(null);
-    if (!file.type.startsWith('image/')) {
+    const hasImageExt = /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+    if (!file.type.startsWith('image/') && !hasImageExt) {
       setErrorMsg('Pilih file gambar (.png, .jpg, .webp, atau .svg).');
       return;
     }

@@ -44,18 +44,22 @@ export const CollabDrawer: React.FC<CollabDrawerProps> = ({
     e.preventDefault();
     if (nameDraft.trim()) onChangeUserName(nameDraft.trim());
     if (roomDraft.trim()) {
-      const cleanRoom = roomDraft.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      const cleanRoom = roomDraft.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'jgi-studio-main';
       onChangeRoom(cleanRoom);
-      const url = new URL(window.location.href);
-      url.searchParams.set('room', cleanRoom);
-      window.history.replaceState({}, '', url.toString());
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', cleanRoom);
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // Ignore history errors in sandboxed contexts
+      }
     }
   };
 
   const handleCopyInvite = async () => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('room', roomId);
     try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', roomId);
       await navigator.clipboard.writeText(url.toString());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);

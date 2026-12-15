@@ -17,7 +17,7 @@ import type { FormattingStyle, ManuscriptDocument } from './src/types/manuscript
 
 const PORT = 3000;
 const app = express();
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -127,6 +127,24 @@ app.post('/api/export-docx', async (req, res) => {
     console.error('DOCX export error:', err);
     return res.status(500).json({ error: 'Gagal menghasilkan file Word (.docx).' });
   }
+});
+
+// Ensure Multer / Express body-parser errors always return JSON instead of HTML
+app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (!err) return next();
+  if (req.path.startsWith('/api/')) {
+    if (err instanceof multer.MulterError) {
+      const msg =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'Ukuran file melebihi batas maksimal 20 MB.'
+          : `Gagal mengunggah file: ${err.message}`;
+      return res.status(400).json({ error: msg });
+    }
+    const status = typeof (err as { status?: number }).status === 'number' ? (err as { status: number }).status : 500;
+    const message = err instanceof Error ? err.message : 'Terjadi kesalahan pada server.';
+    return res.status(status).json({ error: message });
+  }
+  return next(err);
 });
 
 async function startServer() {

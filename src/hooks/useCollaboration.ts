@@ -33,9 +33,23 @@ export function useCollaboration({ initialRoomId, initialUserName }: UseCollabor
 
     const connect = () => {
       if (isUnmountedRef.current) return;
+      if (
+        !window.location.host ||
+        (window.location.protocol !== 'https:' && window.location.protocol !== 'http:')
+      ) {
+        setStatus('offline');
+        return;
+      }
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const url = `${protocol}//${window.location.host}/ws/collab?room=${encodeURIComponent(roomId)}&name=${encodeURIComponent(userName)}`;
-      const ws = new WebSocket(url);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(url);
+      } catch {
+        setStatus('offline');
+        return;
+      }
       wsRef.current = ws;
       setStatus('connecting');
 
