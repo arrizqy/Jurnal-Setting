@@ -10,10 +10,10 @@ import {
   extractFromDocxBuffer,
   extractTextFromPdfBuffer,
   structureManuscriptDeterministically,
-} from './server/documentParser';
-import { generateManuscriptDocx } from './server/docxExporter';
-import { attachCollaborationWebSocket } from './server/collabServer';
-import type { FormattingStyle, ManuscriptDocument } from './src/types/manuscript';
+} from './server/documentParser.ts';
+import { generateManuscriptDocx } from './server/docxExporter.ts';
+import { attachCollaborationWebSocket } from './server/collabServer.ts';
+import type { FormattingStyle, ManuscriptDocument } from './src/types/manuscript.ts';
 
 const PORT = 3000;
 const app = express();
@@ -37,18 +37,19 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     const ext = path.extname(file.originalname).toLowerCase();
     const useSmartAi = req.body?.useSmartAi === 'true';
+    const isPdfMagic = file.buffer.subarray(0, 5).toString('latin1') === '%PDF-';
 
     let rawText = '';
     let tables = [] as ReturnType<typeof structureManuscriptDeterministically>['tables'];
 
-    if (ext === '.pdf') {
+    if (ext === '.pdf' || (!ext && isPdfMagic)) {
       rawText = await extractTextFromPdfBuffer(file.buffer);
-    } else if (ext === '.docx') {
-      const docxData = await extractFromDocxBuffer(file.buffer);
+    } else if (ext === '.docx' || ext === '.doc' || ext === '.rtf' || ext === '.docm') {
+      const docxData = await extractFromDocxBuffer(file.buffer, ext);
       rawText = docxData.text;
       tables = docxData.tables;
     } else {
-      return res.status(400).json({ error: 'Format file tidak didukung. Gunakan file PDF (.pdf) atau Word (.docx).' });
+      return res.status(400).json({ error: 'Format file tidak didukung. Gunakan file PDF (.pdf) atau Word (.docx / .doc / .rtf).' });
     }
 
     if (!rawText.trim()) {

@@ -20,8 +20,8 @@ import {
   formatReference,
   getOrderedReferences,
   parseParagraphSegments,
-} from '../src/utils/citationEngine';
-import type { FormattingStyle, ManuscriptDocument, ManuscriptTable } from '../src/types/manuscript';
+} from '../src/utils/citationEngine.ts';
+import type { FormattingStyle, ManuscriptDocument, ManuscriptTable } from '../src/types/manuscript.ts';
 
 // 1 cm = 567 dxa; 1 inch = 1440 dxa
 const CM = 567;

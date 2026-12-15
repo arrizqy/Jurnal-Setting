@@ -1,5 +1,5 @@
-import { parseReferenceBlock } from '../utils/citationEngine';
-import type { ManuscriptDocument } from '../types/manuscript';
+import { parseReferenceBlock } from '../utils/citationEngine.ts';
+import type { ManuscriptDocument } from '../types/manuscript.ts';
 
 const RAW_JGI_REFERENCES = `
 1. Laksmita AS, Putu D, Vidika R, Widayanti NP. Deskripsi Tingkat Pengetahuan Masyarakat Denpasar terhadap Obesitas Lebih Rentan Terinfeksi COVID-19. J Muhammadiyah Med Lab Technol. 2023;2(6):130–42. https://doi.org/10.30651/jmlt.v6i2.17752

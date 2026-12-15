@@ -6,7 +6,7 @@ import type {
   ParsedAuthorName,
   ReferenceEntry,
   SourceType,
-} from '../types/manuscript';
+} from '../types/manuscript.ts';
 
 /**
  * Splits a Vancouver/JGI author token like "Solehah NZ" or "Imamura F" or "Besten G Den"
@@ -523,7 +523,7 @@ export function parseParagraphSegments(
 ): RenderedSegment[] {
   // Combined pattern in priority order (lookbehind-free for universal WebKit/Safari compatibility)
   const pattern =
-    /(\{\{cite:([\d,\s-]+)\}\}|\^([\d,\s-]+)\^|\[(\d+(?:\s*[-–,]\s*\d+)*)\]|(^|[^\d])([.!?%\)\]])(\d{1,2}(?:,\d{1,2})*)(?=\s|$|[A-Z])|\(([A-Z][A-Za-z-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-z-]+|\s+et\s+al\.)?,\s*\d{4}[a-z]?(?:;\s*[A-Z][A-Za-z-]+(?:\s+et\s+al\.)?,\s*\d{4}[a-z]?)*)\))/g;
+    /(\{\{cite:([\d,\s-]+)\}\}|\^([\d,\s-]+)\^|\[(\d+(?:\s*[-–,]\s*\d+)*)\]|(^|[^\d]|(?:19|20)\d{2}|[A-Za-z]+-?\d+)([.!?%\)\]])(\d{1,2}(?:,\d{1,2})*)(?=\s|$|[A-Z])|\(([A-Z][A-Za-z-]+(?:\s+(?:&|and)\s+[A-Z][A-Za-z-]+|\s+et\s+al\.)?,\s*\d{4}[a-z]?(?:;\s*[A-Z][A-Za-z-]+(?:\s+et\s+al\.)?,\s*\d{4}[a-z]?)*)\))/g;
 
   const segments: RenderedSegment[] = [];
   let lastIndex = 0;

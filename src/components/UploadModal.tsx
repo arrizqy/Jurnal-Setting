@@ -1,6 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { FileText, FileUp, Loader2, Sparkles, X } from 'lucide-react';
-import type { ManuscriptDocument } from '../types/manuscript';
+import {
+  extractWordInBrowser,
+  structureManuscriptDeterministically,
+} from '../utils/manuscriptParser.ts';
+import type { ManuscriptDocument } from '../types/manuscript.ts';
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -17,9 +21,18 @@ async function parseJsonSafely(res: Response): Promise<Record<string, any>> {
     throw new Error(
       res.ok
         ? 'Respons server tidak valid.'
-        : `Server mengembalikan status ${res.status}. Pastikan ukuran dan format file sesuai.`
+        : `Server mengembalikan status ${res.status}.`
     );
   }
+}
+
+function isWordFileName(lowerName: string): boolean {
+  return (
+    lowerName.endsWith('.docx') ||
+    lowerName.endsWith('.doc') ||
+    lowerName.endsWith('.docm') ||
+    lowerName.endsWith('.rtf')
+  );
 }
 
 export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDocumentLoaded }) => {
@@ -34,8 +47,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
   const processFile = async (file: File) => {
     setErrorMsg(null);
     const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.docx')) {
-      setErrorMsg('Format file tidak didukung. Pilih file .pdf atau .docx.');
+    const isPdf = lowerName.endsWith('.pdf');
+    const isWord = isWordFileName(lowerName);
+
+    if (!isPdf && !isWord) {
+      setErrorMsg('Format file tidak didukung. Pilih file .pdf, .docx, .doc, atau .rtf.');
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
@@ -49,15 +65,49 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
       formData.append('file', file);
       formData.append('useSmartAi', String(useSmartAi));
 
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await parseJsonSafely(res);
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal membaca file.');
+      let loadedDoc: ManuscriptDocument | null = null;
+      let serverErrorMsg: string | null = null;
+
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await parseJsonSafely(res);
+        if (res.ok && data.document) {
+          loadedDoc = data.document as ManuscriptDocument;
+        } else {
+          serverErrorMsg = data.error || `Gagal membaca file (HTTP ${res.status}).`;
+        }
+      } catch (fetchErr) {
+        serverErrorMsg = fetchErr instanceof Error ? fetchErr.message : 'Gagal menghubungi server.';
       }
-      onDocumentLoaded(data.document);
+
+      // If server upload failed (e.g. static hosting, network error, or Word parser hiccup),
+      // transparently parse Word documents directly in the browser.
+      if (!loadedDoc && isWord) {
+        try {
+          const buf = await file.arrayBuffer();
+          const extracted = await extractWordInBrowser(buf, file.name);
+          if (extracted.text.trim()) {
+            loadedDoc = structureManuscriptDeterministically(
+              extracted.text,
+              file.name,
+              extracted.tables
+            );
+          }
+        } catch (localErr) {
+          if (!serverErrorMsg) {
+            serverErrorMsg = localErr instanceof Error ? localErr.message : 'Gagal membaca file Word.';
+          }
+        }
+      }
+
+      if (!loadedDoc) {
+        throw new Error(serverErrorMsg || 'Gagal membaca file.');
+      }
+
+      onDocumentLoaded(loadedDoc);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Terjadi kesalahan saat mengunggah.');
@@ -72,7 +122,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
     try {
       const res = await fetch('/api/parse-sample-pdf', { method: 'POST' });
       const data = await parseJsonSafely(res);
-      if (!res.ok) throw new Error(data.error || 'Gagal mengurai PDF acuan.');
+      if (!res.ok) throw new Error(data.error || `Gagal mengurai PDF acuan (HTTP ${res.status}).`);
       onDocumentLoaded(data.document);
       onClose();
     } catch (err) {
@@ -124,11 +174,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx"
+              accept=".pdf,.docx,.doc,.docm,.rtf"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) processFile(f);
+                e.target.value = '';
               }}
             />
 

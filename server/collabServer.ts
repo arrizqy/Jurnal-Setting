@@ -1,14 +1,14 @@
 import type { Server as HttpServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import crypto from 'crypto';
-import { JGI_SAMPLE_MANUSCRIPT } from '../src/data/jgiSampleManuscript';
+import { JGI_SAMPLE_MANUSCRIPT } from '../src/data/jgiSampleManuscript.ts';
 import type {
   CollaboratorPresence,
   CollabRoomState,
   FormattingStyle,
   ManuscriptDocument,
   ReviewComment,
-} from '../src/types/manuscript';
+} from '../src/types/manuscript.ts';
 
 interface ClientMeta {
   ws: WebSocket;
