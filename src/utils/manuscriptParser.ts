@@ -46,11 +46,12 @@ export function parseHtmlTables(html: string): ManuscriptTable[] {
 }
 
 function extractParagraphsFromWordXml(xml: string): string[] {
+  const cleanedXml = xml.replace(/<w:p\b[^>]*\/>/gi, '');
   const lines: string[] = [];
   const paraRegex = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/gi;
   let pMatch: RegExpExecArray | null;
 
-  while ((pMatch = paraRegex.exec(xml)) !== null) {
+  while ((pMatch = paraRegex.exec(cleanedXml)) !== null) {
     const pContent = pMatch[1]
       .replace(/<w:tab\b[^>]*\/>/gi, '\t')
       .replace(/<w:br\b[^>]*\/>/gi, '\n');
@@ -184,7 +185,8 @@ export function extractFromHtmlWord(html: string): { text: string; tables: Manus
   return { text, tables };
 }
 
-export function extractTextFromLegacyBinaryDoc(bytes: Uint8Array): string {
+export function extractTextFromLegacyBinaryDoc(rawBytes: Uint8Array): string {
+  const bytes = rawBytes.length > 4 * 1024 * 1024 ? rawBytes.subarray(0, 4 * 1024 * 1024) : rawBytes;
   // Scan UTF-16LE and ASCII printable sequences from legacy .doc OLE2 compound binary
   const lines: string[] = [];
   let current = '';
@@ -306,9 +308,11 @@ async function inflateRawInBrowser(compressed: Uint8Array): Promise<string> {
   const writer = ds.writable.getWriter();
   const copy = new Uint8Array(compressed.byteLength);
   copy.set(compressed);
-  await writer.write(copy);
-  await writer.close();
-  const buf = await new Response(ds.readable).arrayBuffer();
+
+  // Consume readable stream concurrently with writing to avoid Web Streams backpressure deadlock on >64KB XML
+  const readPromise = new Response(ds.readable).arrayBuffer();
+  const writePromise = writer.write(copy).then(() => writer.close());
+  const [buf] = await Promise.all([readPromise, writePromise]);
   return new TextDecoder('utf-8').decode(buf);
 }
 

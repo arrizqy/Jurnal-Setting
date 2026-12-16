@@ -35,6 +35,25 @@ function isWordFileName(lowerName: string): boolean {
   );
 }
 
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Waktu tunggu server habis. Silakan coba lagi.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDocumentLoaded }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -61,31 +80,50 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
 
     setIsLoading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('useSmartAi', String(useSmartAi));
-
       let loadedDoc: ManuscriptDocument | null = null;
       let serverErrorMsg: string | null = null;
 
-      try {
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        });
-        const data = await parseJsonSafely(res);
-        if (res.ok && data.document) {
-          loadedDoc = data.document as ManuscriptDocument;
-        } else {
-          serverErrorMsg = data.error || `Gagal membaca file (HTTP ${res.status}).`;
+      // Fast path: parse Word files directly in browser when Smart AI is off (avoids slow multi-MB upload wait)
+      if (isWord && !useSmartAi) {
+        try {
+          const buf = await file.arrayBuffer();
+          const extracted = await extractWordInBrowser(buf, file.name);
+          if (extracted.text.trim()) {
+            loadedDoc = structureManuscriptDeterministically(
+              extracted.text,
+              file.name,
+              extracted.tables
+            );
+          }
+        } catch {
+          // Fall back to server extraction below
         }
-      } catch (fetchErr) {
-        serverErrorMsg = fetchErr instanceof Error ? fetchErr.message : 'Gagal menghubungi server.';
       }
 
-      // If server upload failed (e.g. static hosting, network error, or Word parser hiccup),
-      // transparently parse Word documents directly in the browser.
-      if (!loadedDoc && isWord) {
+      if (!loadedDoc) {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('useSmartAi', String(useSmartAi));
+
+        try {
+          const res = await fetchWithTimeout(
+            '/api/upload',
+            { method: 'POST', body: formData },
+            useSmartAi ? 28000 : 18000
+          );
+          const data = await parseJsonSafely(res);
+          if (res.ok && data.document) {
+            loadedDoc = data.document as ManuscriptDocument;
+          } else {
+            serverErrorMsg = data.error || `Gagal membaca file (HTTP ${res.status}).`;
+          }
+        } catch (fetchErr) {
+          serverErrorMsg = fetchErr instanceof Error ? fetchErr.message : 'Gagal menghubungi server.';
+        }
+      }
+
+      // Second chance browser extraction for Word if server upload failed while Smart AI was enabled
+      if (!loadedDoc && isWord && useSmartAi) {
         try {
           const buf = await file.arrayBuffer();
           const extracted = await extractWordInBrowser(buf, file.name);
@@ -120,7 +158,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onDoc
     setErrorMsg(null);
     setIsLoading(true);
     try {
-      const res = await fetch('/api/parse-sample-pdf', { method: 'POST' });
+      const res = await fetchWithTimeout('/api/parse-sample-pdf', { method: 'POST' }, 20000);
       const data = await parseJsonSafely(res);
       if (!res.ok) throw new Error(data.error || `Gagal mengurai PDF acuan (HTTP ${res.status}).`);
       onDocumentLoaded(data.document);

@@ -7,7 +7,6 @@ import {
   extractFromWordXmlMap,
   extractTextFromLegacyBinaryDoc,
   extractTextFromRtf,
-  parseHtmlTables,
   parseZipEntries,
   structureManuscriptDeterministically,
 } from '../src/utils/manuscriptParser.ts';
@@ -107,21 +106,12 @@ export async function extractFromDocxBuffer(
     }
 
     try {
-      const htmlResult = await mammoth.convertToHtml({ buffer });
-      tables = parseHtmlTables(htmlResult.value || '');
-    } catch (err) {
-      console.warn('mammoth.convertToHtml skipped:', err instanceof Error ? err.message : err);
-    }
-
-    if (!text.trim() || tables.length === 0) {
-      try {
-        const xmlFallback = extractDocxViaZipXml(buffer);
-        if (!text.trim()) text = xmlFallback.text;
-        if (tables.length === 0) tables = xmlFallback.tables;
-      } catch (xmlErr) {
-        if (!text.trim()) {
-          throw xmlErr;
-        }
+      const xmlExtracted = extractDocxViaZipXml(buffer);
+      if (!text.trim()) text = xmlExtracted.text;
+      tables = xmlExtracted.tables;
+    } catch (xmlErr) {
+      if (!text.trim()) {
+        throw xmlErr;
       }
     }
 
@@ -158,7 +148,7 @@ export async function enhanceWithGeminiIfAvailable(
     });
 
     const excerpt = rawText.slice(0, 14000);
-    const response = await ai.models.generateContent({
+    const geminiPromise = ai.models.generateContent({
       model: 'gemini-4-hydrogen',
       contents: `Extract structured manuscript metadata and clean section structure from this academic text. Keep all {{cite:N}} or numeric citation markers intact.\n\nTEXT:\n${excerpt}`,
       config: {
@@ -190,6 +180,11 @@ export async function enhanceWithGeminiIfAvailable(
         },
       },
     });
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Gemini extraction timeout')), 15000)
+    );
+    const response = await Promise.race([geminiPromise, timeoutPromise]);
 
     const parsed = JSON.parse((response.text ?? '{}').trim());
     return {
